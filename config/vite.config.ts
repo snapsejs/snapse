@@ -94,6 +94,9 @@ export default defineConfig(({ mode }) => {
           'src/undo/benchmarks/**',
           'src/snapseAll.ts',
         ],
+        thresholds: {
+          100: true,
+        },
       },
     },
     build: {
