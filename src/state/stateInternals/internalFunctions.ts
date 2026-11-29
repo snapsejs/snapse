@@ -39,15 +39,19 @@ const commonInternalFunctions_string: InternalFunctionMap = new Map<string, Inte
   ['toString', valueMethod('toString')],
   ['valueOf', valueMethod('valueOf')],
   ['set', setFn],
-  ['then', target => (onFulfilled: (value: unknown) => unknown) => {
-    const resolve = (v: unknown) => {
-      s.uns(target)
-      onFulfilled(v)
+  ['then', target => {
+    // Awaiting reads .then synchronously but calls it a microtask later, so the version is taken on
+    //   access: an update in between still counts as the next one
+    const verAtAccess = target.ver
+    return (onFulfilled: (value: unknown) => unknown) => {
+      const resolve = (v: unknown) => {
+        s.uns(target)
+        onFulfilled(v)
+      }
+      const s = new transforms.CallbackTransform(target, resolve)
+      s.subTo(target)
+      if (target.ver !== verAtAccess) resolve(target.v)
     }
-    const s = new transforms.CallbackTransform(target, resolve)
-    const verBeforeSub = target.ver
-    s.subTo(target)
-    if (target.ver !== verBeforeSub) resolve(target.v)
   }],
   ['is', target => (cmp: unknown) => {
     return transforms.IsTransform.for(target).new(cmp)

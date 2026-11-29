@@ -121,11 +121,36 @@ describe('thenable state by state type', () => {
   // Awaits _x_, giving HANG instead if it does not settle within _ms_
   const settled = (x: unknown, ms = 20) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
 
+  it('should wake an await started earlier in the same tick as a set', async () => {
+    const s = state({ x: 1 })
+    const next = settled((async () => await s.x)())
+    s.x.set(45)
+    expect(await next).toBe(45)
+  })
+
+  it('should wake a Promise.race on a state set in the same tick', async () => {
+    const s = state({ x: 1 })
+    const next = settled(s.x)
+    s.x.set(45)
+    expect(await next).toBe(45)
+  })
+
+  it('should not be woken by a set made after the await returns', async () => {
+    const s = state({ x: 1 })
+    const run = async () => {
+      await s.x
+      s.x.set(45)
+      return 'set'
+    }
+    expect(await settled(run())).toBe(HANG)
+    expect(peek(s.x)).toBe(1)
+  })
+
   it('should await the next update of a function state', async () => {
     const s = state((): number => 1)
     expect(await settled(s)).toBe(HANG)
     const next = settled(s)
-    setTimeout(() => s.set(() => 2), 0)
+    s.set(() => 2)
     const v = await next as () => number
     expect(isState(v)).toBe(false)
     expect(v()).toBe(2)
@@ -135,7 +160,7 @@ describe('thenable state by state type', () => {
     const s = state({ f: (): number => 1 })
     expect(await settled(s.f)).toBe(HANG)
     const next = settled(s.f)
-    setTimeout(() => s.f.set(() => 2), 0)
+    s.f.set(() => 2)
     const v = await next as () => number
     expect(v()).toBe(2)
   })

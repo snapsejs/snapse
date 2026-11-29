@@ -172,10 +172,9 @@ describe('awaiting promise states', () => {
       expect(done).toBe(true)
     })
 
-    // The state is updated when the resolved promise's callback runs, a microtask before the await
-    //   subscribes
-    it('should wait for the next update when the promise settled before the await', async () => {
-      expect(await settled(state(Promise.resolve(1)))).toBe(HANG)
+    // The state is updated a microtask after creation, which is after the await started
+    it('should resolve when the promise was already resolved at creation', async () => {
+      expect(await settled(state(Promise.resolve(1)))).toBe(1)
     })
   })
 
@@ -186,7 +185,7 @@ describe('awaiting promise states', () => {
       expect(peek(s)).toBe('ko')
       expect(await settled(s)).toBe(HANG)
       const next = settled(s)
-      setTimeout(() => s.set('pa'), 0)
+      s.set('pa')
       expect(await next).toBe('pa')
     })
 
@@ -203,7 +202,7 @@ describe('awaiting promise states', () => {
       await sleep(3)
       expect(await settled(v)).toBe(HANG)
       const next = settled(v)
-      setTimeout(() => s.x.set(2), 0)
+      s.x.set(2)
       // Going pending is the update
       expect(await next).toBe(undefined)
     })
@@ -239,7 +238,7 @@ describe('awaiting promise states', () => {
     it('should treat going pending as an update', async () => {
       const s = state<{ a: unknown }>({ a: 'x' })
       const next = settled(s.a)
-      setTimeout(() => s.a.set(delayed('ko', 5)), 0)
+      s.a.set(delayed('ko'))
       expect(await next).toBe(undefined)
     })
 
