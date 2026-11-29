@@ -25,6 +25,7 @@ const eslint = new ESLint({
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'error',
       'snapse/no-untyped-awaited-state': 'error',
+      'snapse/no-async-state-return': 'error',
     },
   },
 })

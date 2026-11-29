@@ -80,6 +80,7 @@ export default tseslint.config(
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
       'snapse/no-untyped-awaited-state': 'warn',
+      'snapse/no-async-state-return': 'warn',
     },
   },
   globalIgnores(['dist/']),

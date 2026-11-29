@@ -64,6 +64,7 @@ export default tseslint.config(
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
       'snapse/no-untyped-awaited-state': 'warn',
+      'snapse/no-async-state-return': 'warn',
     },
   },
 )
@@ -74,6 +75,8 @@ To test the value of a boolean or number State, use `+s.done`.
 The `no-boolean-state-argument` rule warns when a boolean State is passed where a plain `boolean` is expected, since the receiving code will most likely test it: pass `!!+s.done` instead.
 
 Awaiting a number, string or boolean State gives its plain value, but TypeScript types the result as the State. The `no-untyped-awaited-state` rule warns when that value is kept without a plain type, as in `const v = await s.count`, since using it as a State fails: its State methods don't exist, and it won't keep anything updated. Give it a type instead: `const v: number = await s.count`.
+
+An async function that returns a number, string, boolean, array or function State, as in `async () => s.count`, resolves its promise with that State, and JavaScript then waits for the State's next update. The same happens with `Promise.resolve(s.count)`, `resolve(s.count)` in `new Promise(resolve => …)` or from `Promise.withResolvers()`, or a promise's `then` or `catch` callback that returns a State. The `no-async-state-return` rule warns about all of these: use the value instead, coerced to a primitive, e.g. `+s.count`. A type assertion such as `s.count as number` does not help, as it leaves the returned value a State.
 
 ## State basics
 
