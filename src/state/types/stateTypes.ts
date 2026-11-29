@@ -30,8 +30,14 @@ export type CatchType<Full = unknown> = (v: unknown) => State<Full>
 // .set() accepts a raw value or a State of it -- updateValue() destates its argument at runtime.
 export type MaybeState<T> = T | State<T>
 
-// .set() also accepts a promise: the state reads undefined until it settles
-type SetValue<T> = MaybeState<T> | PromiseLike<T>
+// .set() also accepts a promise, but only on a state whose type includes undefined: the state reads
+//   undefined until the promise settles, and its type cannot change after it is created. The `this`
+//   overload expresses that without a conditional type, which would keep generic states such as
+//   State<S> and State<T> (S extends T) from being compared.
+type SetMethod<T> = {
+  set(v: MaybeState<T>): void
+  set(this: { set(v: undefined): void }, v: PromiseLike<T>): void
+}
 
 // Awaiting a state resolves with its raw value on its next update. Only array and function states declare
 //   it: TypeScript does not treat a primitive intersection (number & {...}) as thenable.
@@ -167,10 +173,9 @@ type PrimitiveStates<T>
           : T extends symbol ? SymbolState
             : unknown
 
-export type PrimitiveStateMethods<T> = {
+export type PrimitiveStateMethods<T> = SetMethod<T> & {
   opt: OptType<T>
   or: OrType<T>
-  set(v: SetValue<T>): void
   not: () => State<boolean>
   is: (v: unknown) => State<boolean>
 } & StateBrand
@@ -192,8 +197,7 @@ export type FunctionState<T = unknown, Full = T> = (
 ) & {
   opt: OptType<Full>
   or: OrType<Full>
-  set(v: SetValue<Full>): void
-} & Thenable<Full> & StateBrand
+} & SetMethod<Full> & Thenable<Full> & StateBrand
 
 export type ArrayState<T, Full = T[]> = {
   // Predicate/callback params below are typed to match runtime: filter/map/find/some/... run
@@ -286,9 +290,8 @@ export type ArrayState<T, Full = T[]> = {
   entries(): State<IterableIterator<[number, T]>>
   opt: OptType<Full>
   or: OrType<Full>
-  set(v: SetValue<Full>): void
   [K: number]: State<T>
-} & T[] & Thenable<Full> & StateBrand
+} & T[] & SetMethod<Full> & Thenable<Full> & StateBrand
 
 // A POJO's own toString and valueOf are bound to the raw value, so they return raw values
 type ObjectStateMember<T, K extends keyof T> = K extends 'toString' | 'valueOf' ? T[K] : State<T[K]>
@@ -297,7 +300,7 @@ type ObjectStateMember<T, K extends keyof T> = K extends 'toString' | 'valueOf' 
 export type ObjectState<T, Full = T> = {
   [K in keyof T]: ObjectStateMember<T, K>
 }
-& { set(v: SetValue<Full>): void }
+& SetMethod<Full>
 & { [key: string]: unknown }
 & ObjectStateOf<T>
 
@@ -308,7 +311,7 @@ export type ObjectState<T, Full = T> = {
 export type DOMObjectState<T, Full = T> = {
   [K in keyof T as K extends 'catch' ? never : K]: State<T[K]>
 }
-& { set(v: SetValue<Full>): void }
+& SetMethod<Full>
 & { [key: string]: unknown }
 & ObjectStateOf<T>
 & { opt: OptType<Full>, or: OrType<Full>, catch: CatchType<Full> }

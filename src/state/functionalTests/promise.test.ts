@@ -237,24 +237,29 @@ describe('awaiting promise states', () => {
       expect(checks).toBeDefined()
     })
 
-    it('should accept a promise of the value type in set()', () => {
-      const s = state({ a: 1 })
+    it('should accept a promise in set() only on a state whose type includes undefined', () => {
+      const s = state<{ a: number | undefined, n: number }>({ a: 1, n: 1 })
       s.a.set(delayed(2))
       // @ts-expect-error - wrong value type
       s.a.set(delayed('x'))
+      // @ts-expect-error - the state would read undefined while the promise is pending
+      s.n.set(delayed(2))
+      const t = state<number | undefined>(1)
+      t.set(delayed(2))
       expect(peek(s.a)).toBe(undefined)
+      expect(peek(t)).toBe(undefined)
     })
   })
 
   describe('setting a state to a promise', () => {
     it('should resolve with the value of the promise', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       s.a.set(delayed('ko'))
       expect(await settled(s.a)).toBe('ko')
     })
 
     it('should unwrap the promise like state(promise) does', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       s.a.set(delayed('ko'))
       expect(peek(s.a)).toBe(undefined)
       await sleep(3)
@@ -262,14 +267,14 @@ describe('awaiting promise states', () => {
     })
 
     it('should treat going pending as an update', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       const next = settled(s.a)
       s.a.set(delayed('ko'))
       expect(await next).toBe(undefined)
     })
 
     it('should notify subscribers of the resolved value', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       const values: unknown[] = []
       const unsubscribe = subscribe(s.a, v => values.push(v))
       s.a.set(delayed('ko'))
@@ -280,7 +285,7 @@ describe('awaiting promise states', () => {
     })
 
     it('should let a later set win over a pending promise', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       s.a.set(delayed('slow', 5))
       s.a.set('b')
       await sleep(8)
@@ -288,7 +293,7 @@ describe('awaiting promise states', () => {
     })
 
     it('should let a later promise win over a pending promise', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       s.a.set(delayed('slow', 5))
       s.a.set(delayed('fast', 1))
       await sleep(3)
@@ -298,14 +303,14 @@ describe('awaiting promise states', () => {
     })
 
     it('should poison the state when the promise rejects', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       s.a.set(rejecting())
       await sleep(3)
       expect(() => String(peek(s.a))).toThrow('boom')
     })
 
     it('should unwrap a promise assigned to a member state', async () => {
-      const s = state({ a: 'x' })
+      const s = state<{ a: string | undefined }>({ a: 'x' })
       peek(s.a)
       s.a = delayed('ko') as unknown as typeof s.a
       expect(peek(s.a)).toBe(undefined)
