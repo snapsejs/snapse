@@ -60,7 +60,9 @@ Snapse can also be loaded directly in a web page, as a single JavaScript module 
 </script>
 ```
 
-### Lint rule
+### Lint rules
+
+Snapse offers several custom lint rules that help avoid unintended consequences when working with reactive State values.
 
 A State is an object, so `if (s.done)` or `s.done && …` is always true, whatever the value. TypeScript cannot see this, but the `snapse/lint` ESLint rule can. It needs [typescript-eslint](https://typescript-eslint.io) with type information:
 
@@ -82,6 +84,7 @@ export default tseslint.config(
       'snapse/no-untyped-awaited-state': 'warn',
       'snapse/no-async-state-return': 'warn',
       'snapse/no-state-read-after-await': 'warn',
+      'snapse/no-state-value-argument': 'warn',
     },
   },
 )
@@ -91,9 +94,9 @@ To test the value of a boolean or number State, use `+s.done`.
 
 The `no-boolean-state-argument` rule warns when a boolean State is passed where a plain `boolean` is expected, since the receiving code will most likely test it: pass `!!+s.done` instead.
 
-Awaiting a number, string or boolean State gives its plain value, but TypeScript types the result as the State. The `no-untyped-awaited-state` rule warns when that value is kept without a plain type, as in `const v = await s.count`, since using it as a State fails: its State methods don't exist, and it won't keep anything updated. Give it a type instead: `const v: number = await s.count`.
+Awaiting a number, string or boolean State gives its plain value, but TypeScript types the result as the State. The `no-untyped-awaited-state` rule warns when that value is assigned without explicit typing, as in `const v = await s.count`.
 
-An async function that returns a number, string, boolean, array or function State, as in `async () => s.count`, resolves its promise with that State, and JavaScript then waits for the State's next update. The same happens with `Promise.resolve(s.count)`, `resolve(s.count)` in `new Promise(resolve => …)` or from `Promise.withResolvers()`, or a promise's `then` or `catch` callback that returns a State. The `no-async-state-return` rule warns about all of these: use the value instead, coerced to a primitive, e.g. `+s.count`. A type assertion such as `s.count as number` does not help, as it leaves the returned value a State.
+An async function that returns a number, string, boolean, array or function State, as in `async () => s.count`, resolves its promise with that State, and JavaScript then waits for the State's next update. The same happens with `Promise.resolve(s.count)`, `resolve(s.count)` in `new Promise(resolve => …)` or from `Promise.withResolvers()`, or a promise's `then` or `catch` callback that returns a State. The `no-async-state-return` rule warns about all of these: use the value instead, coerced to a primitive, e.g. `+s.count`.
 
 In an async computation, such as `compute(async () => …)` or an async function stored in a State, only the States read before the first `await` are tracked. A State read after it is not a dependency, so changes to it will not update the result, and reading it before the `await` instead would rerun the awaited call on every change. The `no-state-read-after-await` rule warns about such reads. Split the computation instead: compute the awaited value in its own async compute, and use it with the State in a separate compute:
 
@@ -102,11 +105,7 @@ const base = compute(async () => Number(await getBase()))
 const total = compute(() => base * s.factor)
 ```
 
-Async components are not checked: a component body is never tracked and never reruns, so a value it reads is a snapshot with or without an `await`, and its reactivity comes from the States it returns. Tests typically check States after awaiting, which is fine, so you may want to turn the rule off for test files:
-
-```js
-{ files: ['**/*.test.ts'], rules: { 'snapse/no-state-read-after-await': 'off' } },
-```
+Calling a function State, or a State method such as `.is()`, creates a chained State that updates when its State arguments change. Passing the current value of a State instead, as in `getPrice(+s.productId)`, computes the argument once, so the result never updates. The `no-state-value-argument` rule warns about this.
 
 ## State basics
 

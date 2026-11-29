@@ -1,7 +1,7 @@
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
-import type ts from 'typescript'
 import { childNodes } from './astUtils.ts'
 import { isStateType } from './stateTypes.ts'
+import { valueUse } from './valueUse.ts'
 
 // Only the State reads an async computation makes before its first `await` are tracked: a read after
 // it never becomes a dependency, so changes to that State silently leave the result stale. Moving the
@@ -33,9 +33,6 @@ const repeats = (loop: TSESTree.Node, child: TSESTree.Node) =>
   !(loop.type === 'ForStatement' && loop.init === child)
   && !((loop.type === 'ForOfStatement' || loop.type === 'ForInStatement') && loop.right === child)
 
-// Calls that convert their argument to its plain value, though their parameters accept anything
-const CONVERTING_FUNCTIONS = new Set(['peek', 'String', 'Number', 'Boolean', 'BigInt'])
-
 type AwaitInfo = { firstEnd: number | undefined, loops: Set<TSESTree.Node> }
 
 export const noStateReadAfterAwait = ESLintUtils.RuleCreator.withoutDocs({
@@ -52,7 +49,6 @@ export const noStateReadAfterAwait = ESLintUtils.RuleCreator.withoutDocs({
   defaultOptions: [],
   create(context) {
     const services = ESLintUtils.getParserServices(context)
-    const checker = services.program.getTypeChecker()
     const typeOf = (node: TSESTree.Node) => services.getTypeAtLocation(node)
 
     // Where _fn_'s first await ends, and the loops in it that contain an await. Awaits in nested
@@ -94,51 +90,7 @@ export const noStateReadAfterAwait = ESLintUtils.RuleCreator.withoutDocs({
       return false
     }
 
-    // A target type that cannot hold a State, and is narrower than any or unknown
-    const isPlainTarget = (type: ts.Type) =>
-      !(checker.isTypeAssignableTo(checker.getStringType(), type)
-        && checker.isTypeAssignableTo(checker.getNumberType(), type))
-      && !(type.isUnion() ? type.types : [type]).some(isStateType)
-
-    // Whether the parent of _node_, a State, uses its value
-    const usesValue = (node: TSESTree.Node): boolean => {
-      const parent = node.parent!
-      switch (parent.type) {
-        case 'BinaryExpression':
-        case 'LogicalExpression':
-        case 'TemplateLiteral':
-          return true
-        case 'UnaryExpression':
-          return parent.operator !== 'typeof' && parent.operator !== 'void'
-        case 'IfStatement':
-        case 'WhileStatement':
-        case 'DoWhileStatement':
-        case 'ForStatement':
-        case 'ConditionalExpression':
-          return parent.test === node
-        case 'MemberExpression': {
-          if (parent.computed && parent.property === node) return true
-          if (parent.object !== node) return false
-          const name = !parent.computed && parent.property.type === 'Identifier' ? parent.property.name : ''
-          if (name === 'set') return false
-          // A method returning a chained State, such as `.not()`, does not read the value
-          const call = parent.parent
-          const result = call?.type === 'CallExpression' && call.callee === parent ? call : parent
-          return !isStateType(typeOf(result))
-        }
-        case 'CallExpression': {
-          if (parent.callee === node || !parent.arguments.includes(node as TSESTree.CallExpressionArgument)) {
-            return false
-          }
-          if (parent.callee.type === 'Identifier' && CONVERTING_FUNCTIONS.has(parent.callee.name)) return true
-          const tsNode = services.esTreeNodeToTSNodeMap.get(node) as ts.Expression
-          const contextual = checker.getContextualType(tsNode)
-          return !!contextual && isPlainTarget(contextual)
-        }
-        default:
-          return false
-      }
-    }
+    const { usesValue } = valueUse(services)
 
     // The position checks come first: unlike the type, they need no type checking
     const check = (node: TSESTree.Node) => {
