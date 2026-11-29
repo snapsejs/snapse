@@ -19,3 +19,13 @@ export const isNullish = (checker: ts.TypeChecker, type: ts.Type) =>
 export const isAlwaysState = (checker: ts.TypeChecker, type: ts.Type): boolean => type.isUnion()
   ? type.types.every(t => !isNullish(checker, t) && isAlwaysState(checker, t))
   : isStateType(type)
+
+const isObjectStateType = (type: ts.Type): boolean =>
+  type.getProperties().some(p => String(p.escapedName).startsWith('__@STATE_VALUE@'))
+
+// Awaiting a primitive State gives its plain value, but TypeScript keeps the State type: it never
+// treats a primitive intersection as thenable. Array and function States are unwrapped by TypeScript,
+// and an object State is not thenable, so awaiting it really gives the State. _type_ is the type of
+// the await expression.
+export const isMistypedAwait = (type: ts.Type): boolean =>
+  (type.isUnion() ? type.types : [type]).some(t => isStateType(t) && !isObjectStateType(t))

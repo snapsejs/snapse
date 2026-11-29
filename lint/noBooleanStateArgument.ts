@@ -1,6 +1,6 @@
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
 import type ts from 'typescript'
-import { isAlwaysState, isNullish, isStateType } from './stateTypes.ts'
+import { isAlwaysState, isMistypedAwait, isNullish, isStateType } from './stateTypes.ts'
 
 // A parameter typed as a plain boolean will almost certainly be tested for truthiness, which a
 // boolean State always passes. Numbers and strings are left alone: they are rarely only tested.
@@ -30,6 +30,8 @@ export const noBooleanStateArgument = ESLintUtils.RuleCreator.withoutDocs({
       for (const argument of node.arguments) {
         if (argument.type === 'SpreadElement') continue
         const type = services.getTypeAtLocation(argument)
+        // An awaited primitive State is its plain value, whatever its type says
+        if (argument.type === 'AwaitExpression' && isMistypedAwait(type)) continue
         const isBooleanState = isAlwaysState(checker, type)
           && checker.isTypeAssignableTo(type, checker.getBooleanType())
         if (!isBooleanState) continue

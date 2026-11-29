@@ -1,5 +1,5 @@
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
-import { isAlwaysState, isStateType } from './stateTypes.ts'
+import { isAlwaysState, isMistypedAwait, isStateType } from './stateTypes.ts'
 
 const PREDICATE_METHODS = new Set([
   'every', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some',
@@ -25,6 +25,8 @@ export const noStateTruthiness = ESLintUtils.RuleCreator.withoutDocs({
       if (node.type === 'LogicalExpression' && node.operator !== '??') {
         checkTested(node.left)
         checkTested(node.right)
+      } else if (node.type === 'AwaitExpression' && isMistypedAwait(typeOf(node))) {
+        // An awaited primitive State is its plain value, whatever its type says
       } else if (!reported.has(node) && isAlwaysState(checker, typeOf(node))) {
         reported.add(node)
         context.report({ node, messageId: 'alwaysTruthy' })

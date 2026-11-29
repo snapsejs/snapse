@@ -63,6 +63,7 @@ export default tseslint.config(
     rules: {
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
+      'snapse/no-untyped-awaited-state': 'warn',
     },
   },
 )
@@ -71,6 +72,8 @@ export default tseslint.config(
 To test the value of a boolean or number State, use `+s.done`.
 
 The `no-boolean-state-argument` rule warns when a boolean State is passed where a plain `boolean` is expected, since the receiving code will most likely test it: pass `!!+s.done` instead.
+
+Awaiting a number, string or boolean State gives its plain value, but TypeScript types the result as the State. The `no-untyped-awaited-state` rule warns when that value is kept without a plain type, as in `const v = await s.count`, since using it as a State fails: its State methods don't exist, and it won't keep anything updated. Give it a type instead: `const v: number = await s.count`.
 
 ## State basics
 

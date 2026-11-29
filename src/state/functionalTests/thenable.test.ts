@@ -14,13 +14,13 @@ describe('thenable state', () => {
       updated: false,
     })
     const f = async () => {
-      const v = await s.a
+      const v: string = await s.a
       updates.push(v)
       s.updated.set(true)
     }
     f()
     setTimeout(() => s.a.set('pax'), 0)
-    const v = await s.updated
+    const v: boolean = await s.updated
     updates.push(v)
     expect(updates).toStrictEqual(['pax', true])
   })
@@ -38,9 +38,9 @@ describe('thenable state', () => {
       s.ready.set(true)
     }, 0)
 
-    const loadingResult = await s.loading
+    const loadingResult: boolean = await s.loading
     s.proceed.set(true)
-    const readyResult = await s.ready
+    const readyResult: boolean = await s.ready
 
     expect(loadingResult).toBe(false)
     expect(readyResult).toBe(true)
@@ -79,13 +79,13 @@ describe('thenable state', () => {
     })
 
     const waiter1 = async () => {
-      const v = await s.value
+      const v: string = await s.value
       updates.push(`waiter1: ${v}`)
       s.waiter1Done.set(true)
     }
 
     const waiter2 = async () => {
-      const v = await s.value
+      const v: string = await s.value
       updates.push(`waiter2: ${v}`)
       s.waiter2Done.set(true)
     }
@@ -123,7 +123,7 @@ describe('thenable state by state type', () => {
 
   it('should wake an await started earlier in the same tick as a set', async () => {
     const s = state({ x: 1 })
-    const next = settled((async () => await s.x)())
+    const next = settled((async (): Promise<number> => await s.x)())
     s.x.set(45)
     expect(await next).toBe(45)
   })
@@ -184,6 +184,7 @@ describe('thenable state by state type', () => {
     const pojo = await state({ a: 1 })
     pojo.set({ a: 2 })
     // TypeScript does not treat primitive states (number & {...}) as thenable, so this stays the state type
+    // eslint-disable-next-line snapse/no-untyped-awaited-state -- checks the type TypeScript gives
     const _x = await state({ x: 1 }).x
     const checks: [Equal<typeof _f, () => number>, Equal<typeof _arr, number[]>, Equal<typeof _x, number>]
       = [true, true, false]

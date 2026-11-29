@@ -79,6 +79,7 @@ export default tseslint.config(
     rules: {
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
+      'snapse/no-untyped-awaited-state': 'warn',
     },
   },
   globalIgnores(['dist/']),

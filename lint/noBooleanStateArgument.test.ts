@@ -28,6 +28,10 @@ describe('no-boolean-state-argument', () => {
     expect(await reported(functions + 'f(!!+s.flag)')).toEqual([])
   })
 
+  it('allows an awaited boolean State, which is its plain value', async () => {
+    expect(await reported(functions + 'x = async () => f(await s.flag)')).toEqual([])
+  })
+
   it('allows a boolean State where a State is accepted', async () => {
     expect(await reported('const t = state({ other: false })\nt.other.set(s.flag)')).toEqual([])
   })
