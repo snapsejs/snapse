@@ -1,7 +1,7 @@
 import { DEV } from '@/common/dev.js'
 import type {
   AnyState, ArrayState, FunctionState, IState, ObjectState,
-  PrimitiveState, State, SubscribeCallback, SubscribeOptions, ValueOfState,
+  PrimitiveState, SomeState, State, SubscribeCallback, SubscribeOptions, ValueOfState,
 } from './types/types.js'
 import { transforms } from './transforms/transforms.js'
 import { LightState } from './stateInternals/LightState.js'
@@ -125,6 +125,10 @@ export const createStateLightState = <T>(value: T): LightState<T> => {
 }
 
 export type PeekType = {
+  // Any concrete state, including a union of state shapes such as the PrimitiveState | NullishState of a
+  //   `string | undefined` state. Inferring T from PrimitiveState<T> would take the whole union, since
+  //   PrimitiveState<T> includes T itself.
+  <S extends SomeState>(value: S): ValueOfState<S>
   <T>(value: ObjectState<T>): T
   <T>(value: PrimitiveState<T>): T
   <T>(value: FunctionState<T>): T
