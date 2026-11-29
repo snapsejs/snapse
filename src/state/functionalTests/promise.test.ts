@@ -228,13 +228,71 @@ describe('awaiting promise states', () => {
       expect(await settled(s.a)).toBe('ko')
     })
 
-    // Deferred: set() currently stores the raw promise
-    it.skip('should unwrap the promise like state(promise) does', async () => {
+    it('should unwrap the promise like state(promise) does', async () => {
       const s = state<{ a: unknown }>({ a: 1 })
       s.a.set(delayed('ko'))
       expect(peek(s.a)).toBe(undefined)
       await sleep(3)
       expect(peek(s.a)).toBe('ko')
+    })
+
+    it('should treat going pending as an update', async () => {
+      const s = state<{ a: unknown }>({ a: 'x' })
+      const next = settled(s.a)
+      setTimeout(() => s.a.set(delayed('ko', 5)), 0)
+      expect(await next).toBe(undefined)
+    })
+
+    it('should notify subscribers of the resolved value', async () => {
+      const s = state<{ a: unknown }>({ a: 'x' })
+      const values: unknown[] = []
+      const unsubscribe = subscribe(s.a, v => values.push(v))
+      s.a.set(delayed('ko'))
+      await sleep(3)
+      flush()
+      expect(values[values.length - 1]).toBe('ko')
+      unsubscribe()
+    })
+
+    it('should let a later set win over a pending promise', async () => {
+      const s = state<{ a: unknown }>({ a: 1 })
+      s.a.set(delayed('slow', 5))
+      s.a.set('b')
+      await sleep(8)
+      expect(peek(s.a)).toBe('b')
+    })
+
+    it('should let a later promise win over a pending promise', async () => {
+      const s = state<{ a: unknown }>({ a: 1 })
+      s.a.set(delayed('slow', 5))
+      s.a.set(delayed('fast', 1))
+      await sleep(3)
+      expect(peek(s.a)).toBe('fast')
+      await sleep(5)
+      expect(peek(s.a)).toBe('fast')
+    })
+
+    it('should poison the state when the promise rejects', async () => {
+      const s = state<{ a: unknown }>({ a: 1 })
+      s.a.set(rejecting())
+      await sleep(3)
+      expect(() => String(peek(s.a))).toThrow('boom')
+    })
+
+    it('should unwrap a promise assigned to a member state', async () => {
+      const s = state<{ a: unknown }>({ a: 1 })
+      peek(s.a)
+      s.a = delayed('ko') as unknown as typeof s.a
+      expect(peek(s.a)).toBe(undefined)
+      await sleep(3)
+      expect(peek(s.a)).toBe('ko')
+    })
+
+    it('should let a set win over the pending promise of state(promise)', async () => {
+      const s = state<unknown>(delayed('slow', 5))
+      s.set('b')
+      await sleep(8)
+      expect(peek(s)).toBe('b')
     })
   })
 })
