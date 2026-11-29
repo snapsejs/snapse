@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { state } from '@/index.js'
+import { isState, peek, state } from '@/index.js'
+import { sleep } from '@/common/test/testUtil.js'
 
 describe('thenable state', () => {
   let updates = <unknown[]>[]
@@ -112,5 +113,46 @@ describe('thenable state', () => {
     s.set('b')
     await wait()
     expect(updated).toBe(true)
+  })
+})
+
+describe('thenable state by state type', () => {
+  const HANG = Symbol('hang')
+  // Awaits _x_, giving HANG instead if it does not settle within _ms_
+  const settled = (x: unknown, ms = 20) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
+
+  it('should await the next update of a function state', async () => {
+    const s = state((): number => 1)
+    expect(await settled(s)).toBe(HANG)
+    const next = settled(s)
+    setTimeout(() => s.set(() => 2), 0)
+    const v = await next as () => number
+    expect(isState(v)).toBe(false)
+    expect(v()).toBe(2)
+  })
+
+  it('should await the next update of a function member state', async () => {
+    const s = state({ f: (): number => 1 })
+    expect(await settled(s.f)).toBe(HANG)
+    const next = settled(s.f)
+    setTimeout(() => s.f.set(() => 2), 0)
+    const v = await next as () => number
+    expect(v()).toBe(2)
+  })
+
+  it('should not make POJO states thenable', async () => {
+    const s = state({ a: 1, m: { b: 2 } })
+    const v = await settled(s)
+    expect(isState(v)).toBe(true)
+    expect(peek(v)).toStrictEqual(peek(s))
+    const m = await settled(s.m)
+    expect(isState(m)).toBe(true)
+    expect(peek(m)).toStrictEqual({ b: 2 })
+  })
+
+  it('should not make class instance states thenable', async () => {
+    const s = state(new Date(0))
+    const v = await settled(s)
+    expect(isState(v)).toBe(true)
   })
 })

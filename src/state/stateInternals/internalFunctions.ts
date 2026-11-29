@@ -152,6 +152,7 @@ const functionInternalFunctions: InternalFunctionMap = new Map([
   ['set', setFn],
   ['opt', commonInternalFunctions_string.get('opt')!],
   ['or', commonInternalFunctions_string.get('or')!],
+  ['then', commonInternalFunctions_string.get('then')!],
 ])
 
 const domObjectInternalFunctions: InternalFunctionMap = new Map<PropertyKey, InternalFunction>([
