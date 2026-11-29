@@ -127,11 +127,22 @@ However, Snapse does not update chained States until the result is needed somewh
 
 <!-- snippet: stateBasics#function-state -->
 
-### Promise States: update if the promise resolves
+### Promise States: update when the promise resolves
 
-Creating a State with a promise, such as an async function, will result in a State that has the value `undefined` until the promise resolves. If the promise is rejected, the State will always remain undefined.
+Creating a State with a promise, such as the result of an async function, gives a State whose value is `undefined` until the promise resolves, and the resolved value after that. If the promise rejects, the State becomes an error State: accessing it re-throws the rejection, as described under [State error handling](#state-error-handling).
 
 <!-- snippet: stateBasics#promise -->
+
+The same applies when a promise is assigned to an existing State with `.set()`, when a function State returns a promise, and to `compute(async () => …)`.
+
+Note that a typed State must allow `undefined` to hold a promise result:
+
+```typescript
+const s = state<{ user: User | undefined }>({ user: undefined })
+s.user.set(fetchUser())
+```
+
+In an async computation, only the States read before the first `await` preserve reactivity; see the `no-state-read-after-await` [lint rule](#lint-rule).
 
 ### Custom objects
 
@@ -301,9 +312,11 @@ Conversely, State can be initiated from stored JSON:
 
 ### Awaiting State changes
 
-Snapse States are thenables, which means it is possible to use `await` to halt code execution until the State changes value.
+Snapse States, except those containing non-Array objects, are *thenables*. This means it is possible to use `await` to halt code execution until the State is next updated: when it is set, when a chained State is recomputed (including when it becomes pending on a new promise), or when its promise resolves. The `await` gives the State's new plain value.
 
 <!-- snippet: stateBasics#await -->
+
+An async function should not return a State, as in `async () => s.count`: its promise would wait for the State's next update. Return the value instead, e.g. `+s.count`. The `no-async-state-return` [lint rule](#lint-rule) warns about this.
 
 ### State error handling
 
