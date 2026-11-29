@@ -175,6 +175,21 @@ describe('thenable state by state type', () => {
     expect(peek(m)).toStrictEqual({ b: 2 })
   })
 
+  // Type-only: never called
+  const _typeChecks = async () => {
+    type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false
+    const _f = await state((): number => 1)
+    const _arr = await state([1, 2])
+    // A POJO state is not thenable, so awaiting gives the state itself
+    const pojo = await state({ a: 1 })
+    pojo.set({ a: 2 })
+    // TypeScript does not treat primitive states (number & {...}) as thenable, so this stays the state type
+    const _x = await state({ x: 1 }).x
+    const checks: [Equal<typeof _f, () => number>, Equal<typeof _arr, number[]>, Equal<typeof _x, number>]
+      = [true, true, false]
+    return checks
+  }
+
   it('should not make class instance states thenable', async () => {
     const s = state(new Date(0))
     const v = await settled(s)

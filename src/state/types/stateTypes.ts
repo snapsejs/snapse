@@ -30,6 +30,13 @@ export type CatchType<Full = unknown> = (v: unknown) => State<Full>
 // .set() accepts a raw value or a State of it -- updateValue() destates its argument at runtime.
 export type MaybeState<T> = T | State<T>
 
+// .set() also accepts a promise: the state reads undefined until it settles
+type SetValue<T> = MaybeState<T> | PromiseLike<T>
+
+// Awaiting a state resolves with its raw value on its next update. Only array and function states declare
+//   it: TypeScript does not treat a primitive intersection (number & {...}) as thenable.
+type Thenable<T> = { then(onfulfilled: (value: T) => unknown): void }
+
 type ArrayStateConstraint<T> = { push(...items: T[]): unknown, set: unknown }
 
 // Unwraps a state type to its underlying value type, distributing over unions so
@@ -163,7 +170,7 @@ type PrimitiveStates<T>
 export type PrimitiveStateMethods<T> = {
   opt: OptType<T>
   or: OrType<T>
-  set(v: MaybeState<T>): void
+  set(v: SetValue<T>): void
   not: () => State<boolean>
   is: (v: unknown) => State<boolean>
 } & StateBrand
@@ -185,8 +192,8 @@ export type FunctionState<T = unknown, Full = T> = (
 ) & {
   opt: OptType<Full>
   or: OrType<Full>
-  set(v: MaybeState<Full>): void
-} & StateBrand
+  set(v: SetValue<Full>): void
+} & Thenable<Full> & StateBrand
 
 export type ArrayState<T, Full = T[]> = {
   // Predicate/callback params below are typed to match runtime: filter/map/find/some/... run
@@ -279,9 +286,9 @@ export type ArrayState<T, Full = T[]> = {
   entries(): State<IterableIterator<[number, T]>>
   opt: OptType<Full>
   or: OrType<Full>
-  set(v: MaybeState<Full>): void
+  set(v: SetValue<Full>): void
   [K: number]: State<T>
-} & T[] & StateBrand
+} & T[] & Thenable<Full> & StateBrand
 
 // A POJO's own toString and valueOf are bound to the raw value, so they return raw values
 type ObjectStateMember<T, K extends keyof T> = K extends 'toString' | 'valueOf' ? T[K] : State<T[K]>
@@ -290,7 +297,7 @@ type ObjectStateMember<T, K extends keyof T> = K extends 'toString' | 'valueOf' 
 export type ObjectState<T, Full = T> = {
   [K in keyof T]: ObjectStateMember<T, K>
 }
-& { set(v: MaybeState<Full>): void }
+& { set(v: SetValue<Full>): void }
 & { [key: string]: unknown }
 & ObjectStateOf<T>
 
@@ -301,7 +308,7 @@ export type ObjectState<T, Full = T> = {
 export type DOMObjectState<T, Full = T> = {
   [K in keyof T as K extends 'catch' ? never : K]: State<T[K]>
 }
-& { set(v: MaybeState<Full>): void }
+& { set(v: SetValue<Full>): void }
 & { [key: string]: unknown }
 & ObjectStateOf<T>
 & { opt: OptType<Full>, or: OrType<Full>, catch: CatchType<Full> }
@@ -333,12 +340,16 @@ type StateImpl<Member, Full>
               ? ArrayState<U, Full>
               : Member extends Function
                 ? FunctionState<Member, Full>
-                : Member extends NodeController
-                  ? DOMObjectState<Member, Full>
-                  : Member extends object
-                    ? ObjectState<Member, Full>
-                    : [Member] extends [Nullish]
-                        ? NullishState<Full>
-                        : PrimitiveState<Member, Full>
+                // A promise-backed state reads undefined until the promise settles. Array and function
+                //   states are themselves thenable, but are caught by the StateBrand check above.
+                : Member extends PromiseLike<infer U>
+                  ? StateImpl<U | undefined, U | undefined>
+                  : Member extends NodeController
+                    ? DOMObjectState<Member, Full>
+                    : Member extends object
+                      ? ObjectState<Member, Full>
+                      : [Member] extends [Nullish]
+                          ? NullishState<Full>
+                          : PrimitiveState<Member, Full>
 
 export type State<T = unknown> = StateImpl<T, T>
