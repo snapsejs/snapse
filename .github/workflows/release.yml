@@ -1,0 +1,90 @@
+name: Release
+
+# Manually triggered from the Actions tab: bumps the version in package.json,
+# verifies the build, commits + tags, publishes to npm and creates a GitHub release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        required: true
+        type: choice
+        default: patch
+        options: [patch, minor, major, prepatch, preminor, premajor, prerelease]
+      preid:
+        description: Prerelease identifier (only used for pre* bumps)
+        required: false
+        default: beta
+      publish_npm:
+        description: Publish to npm
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the version commit/tag and create the release
+  id-token: write # npm trusted publishing (OIDC) + provenance
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    # macOS for the same reason as ci.yml (google-closure-compiler-macos in the lockfile).
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm >= 11.5.1.
+      - run: npm install -g npm@^11.5.1
+
+      - run: npm ci
+
+      - name: Bump version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          PREID: ${{ inputs.preid }}
+        run: |
+          npm version "$BUMP" --preid "$PREID" --no-git-tag-version
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+      # Verify before anything is pushed, so a failing build leaves no stray tag behind.
+      - name: Verify
+        run: npm run verify && npm run verify:pack
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v${{ steps.version.outputs.version }}"
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin HEAD:master "v${{ steps.version.outputs.version }}"
+
+      - name: Publish to npm
+        if: inputs.publish_npm
+        # --ignore-scripts: prepublishOnly would re-run verify, which already passed above.
+        run: |
+          npm publish --provenance --access public --ignore-scripts \
+            --tag ${{ steps.version.outputs.prerelease == 'true' && 'next' || 'latest' }}
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm run makezip
+          gh release create "v${{ steps.version.outputs.version }}" \
+            "snapse-${{ steps.version.outputs.version }}.tar.gz" \
+            --title "v${{ steps.version.outputs.version }}" \
+            --generate-notes \
+            ${{ steps.version.outputs.prerelease == 'true' && '--prerelease' || '' }}
