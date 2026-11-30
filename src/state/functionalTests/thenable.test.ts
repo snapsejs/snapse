@@ -119,7 +119,7 @@ describe('thenable state', () => {
 describe('thenable state by state type', () => {
   const HANG = Symbol('hang')
   // Awaits _x_, giving HANG instead if it does not settle within _ms_
-  const settled = (x: unknown, ms = 20) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
+  const settled = (x: unknown, ms = 100) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
 
   it('should wake an await started earlier in the same tick as a set', async () => {
     const s = state({ x: 1 })

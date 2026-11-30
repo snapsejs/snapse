@@ -21,6 +21,6 @@ export { TrackHistory } from './undo/undo.js'
 
 export type {
   State, PrimitiveState, ArrayState, ObjectState, FunctionState, OptType,
-  SubscribeCallback, SubscribeOptions, OptOption, StateType,
+  SubscribeCallback, SubscribeOptions, OptOption, StateType, MaybeState,
 } from './state/types/types.js'
 export type { HistoryEntry, ChangeRecord } from './undo/undo.js'

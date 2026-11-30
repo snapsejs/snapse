@@ -69,6 +69,7 @@ export default tseslint.config(
       'snapse/no-async-state-return': 'warn',
       'snapse/no-state-read-after-await': 'warn',
       'snapse/no-state-value-argument': 'warn',
+      'snapse/no-state-strict-equality': 'warn',
     },
   },
 )
@@ -90,6 +91,8 @@ const total = compute(() => base * s.factor)
 ```
 
 Calling a function State, or a State method such as `.is()`, creates a chained State that updates when its State arguments change. Passing the current value of a State instead, as in `getPrice(+s.productId)`, computes the argument once, so the result never updates. The `no-state-value-argument` rule warns about this.
+
+Since a State is an object, it is never `===` to a plain value: `s.name === 'a'` is always false, and so is `s.count === undefined`. The `no-state-strict-equality` rule warns about `===`, `!==` and `switch` comparisons between a State and a plain value. A value that may be either, such as a `MaybeState<T>` parameter, is not reported, since it compares correctly when it is a plain value. Compare reactively with `.is()`, as in `s.name.is('a')`, or compare the value, as in `String(s.name) === 'a'`. Comparing two States is allowed, as it checks whether they are the same State, and so is comparing an optional State with `undefined`.
 
 ## State basics
 
@@ -125,6 +128,8 @@ Turning a function into a State and calling that function will in turn produce a
 However, Snapse does not update chained States until the result is needed somewhere. This happens when the State, or any other State that depends on it, is inserted in the DOM, or when `subscribe` is called on the State or any State depending on it. This means that it is safe to create all the chained States you ever need in your application, and let Snapse keep track of what needs to be calculated.
 
 <!-- snippet: stateBasics#function-state -->
+
+A function State's parameters may receive States, as in `getPrice(s.productId)`, so if your function supports that, type them as `State<T>`. If your function supports either a state or a plain value, use `MaybeState<T>`. Often, no extra code path is needed to support State values.
 
 ### Promise States: update when the promise resolves
 

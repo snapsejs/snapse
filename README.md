@@ -85,6 +85,7 @@ export default tseslint.config(
       'snapse/no-async-state-return': 'warn',
       'snapse/no-state-read-after-await': 'warn',
       'snapse/no-state-value-argument': 'warn',
+      'snapse/no-state-strict-equality': 'warn',
     },
   },
 )
@@ -106,6 +107,8 @@ const total = compute(() => base * s.factor)
 ```
 
 Calling a function State, or a State method such as `.is()`, creates a chained State that updates when its State arguments change. Passing the current value of a State instead, as in `getPrice(+s.productId)`, computes the argument once, so the result never updates. The `no-state-value-argument` rule warns about this.
+
+A State is an object, so it is never `===` to a plain value: `s.name === 'a'` is always false, and so is `s.count === undefined`. The `no-state-strict-equality` rule warns about `===`, `!==` and `switch` comparisons between a State and a plain value. A value that may be either, such as a `MaybeState<T>` parameter, is not reported, since it compares correctly when it is a plain value. Compare reactively with `.is()`, as in `s.name.is('a')`, or compare the value, as in `String(s.name) === 'a'`. Comparing two States is allowed, as it checks whether they are the same State, and so is comparing an optional State with `undefined`.
 
 ## State basics
 
@@ -158,6 +161,8 @@ const s = state({
 // It is not recalculated until it is rendered or subscribed to.
 const area = s.area(7)
 ```
+
+A function State's parameters may receive States, as in `getPrice(s.productId)`, so type them as `State<T>`, or as `MaybeState<T>` if they may also receive plain values, and handle both. States and plain values behave alike in most uses, such as arithmetic, string interpolation, `<` or `x.is(arg)`, but a State is always truthy and never `===` to a plain value.
 
 ### Promise States: update when the promise resolves
 

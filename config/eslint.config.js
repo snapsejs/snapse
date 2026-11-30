@@ -83,6 +83,7 @@ export default tseslint.config(
       'snapse/no-async-state-return': 'warn',
       'snapse/no-state-read-after-await': 'warn',
       'snapse/no-state-value-argument': 'warn',
+      'snapse/no-state-strict-equality': 'warn',
     },
   },
   {

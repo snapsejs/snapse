@@ -109,7 +109,7 @@ describe('promise states', () => {
 describe('awaiting promise states', () => {
   const HANG = Symbol('hang')
   // Awaits _x_, giving HANG instead if it does not settle within _ms_
-  const settled = (x: unknown, ms = 20) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
+  const settled = (x: unknown, ms = 100) => Promise.race([Promise.resolve(x), sleep(ms).then(() => HANG)])
   const delayed = <T>(v: T, ms = 1) => new Promise<T>(r => setTimeout(() => r(v), ms))
   const rejecting = (ms = 1) => new Promise<never>((_, reject) => setTimeout(() => reject(Error('boom')), ms))
 

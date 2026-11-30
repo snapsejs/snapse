@@ -28,6 +28,7 @@ const eslint = new ESLint({
       'snapse/no-async-state-return': 'error',
       'snapse/no-state-read-after-await': 'error',
       'snapse/no-state-value-argument': 'error',
+      'snapse/no-state-strict-equality': 'error',
     },
   },
 })

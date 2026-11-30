@@ -20,6 +20,13 @@ export const isAlwaysState = (checker: ts.TypeChecker, type: ts.Type): boolean =
   ? type.types.every(t => !isNullish(checker, t) && isAlwaysState(checker, t))
   : isStateType(type)
 
+// Whether some case of _type_ is a State
+export const mayBeState = (type: ts.Type): boolean => (type.isUnion() ? type.types : [type]).some(isStateType)
+
+// Whether some case of _type_ is null or undefined
+export const mayBeNullish = (checker: ts.TypeChecker, type: ts.Type): boolean =>
+  (type.isUnion() ? type.types : [type]).some(t => isNullish(checker, t))
+
 const isObjectStateType = (type: ts.Type): boolean =>
   type.getProperties().some(p => String(p.escapedName).startsWith('__@STATE_VALUE@'))
 
