@@ -1,5 +1,6 @@
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
-import { isAlwaysState, isStateType } from './stateTypes.ts'
+import { childNodes } from './astUtils.ts'
+import { isAlwaysState, isMistypedAwait, isStateType } from './stateTypes.ts'
 
 const PREDICATE_METHODS = new Set([
   'every', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some',
@@ -25,6 +26,8 @@ export const noStateTruthiness = ESLintUtils.RuleCreator.withoutDocs({
       if (node.type === 'LogicalExpression' && node.operator !== '??') {
         checkTested(node.left)
         checkTested(node.right)
+      } else if (node.type === 'AwaitExpression' && isMistypedAwait(typeOf(node))) {
+        // An awaited primitive State is its plain value, whatever its type says
       } else if (!reported.has(node) && isAlwaysState(checker, typeOf(node))) {
         reported.add(node)
         context.report({ node, messageId: 'alwaysTruthy' })
@@ -78,16 +81,3 @@ export const noStateTruthiness = ESLintUtils.RuleCreator.withoutDocs({
     }
   },
 })
-
-function childNodes(node: TSESTree.Node): TSESTree.Node[] {
-  const children: TSESTree.Node[] = []
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'parent') continue
-    for (const item of Array.isArray(value) ? value : [value]) {
-      if (item && typeof item === 'object' && typeof (item as TSESTree.Node).type === 'string') {
-        children.push(item as TSESTree.Node)
-      }
-    }
-  }
-  return children
-}

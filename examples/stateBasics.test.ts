@@ -194,8 +194,7 @@ const optChildExample = () => {
 const awaitExample = async (s: State<ShoppingListType>) => {
   //#region await
   s.confirmDialogOpen.set(true)
-  await s.confirmDialogResponse
-  if (String(s.confirmDialogResponse) !== 'confirmed') return
+  if (await s.confirmDialogResponse !== 'confirmed') return
   //#endregion
 }
 

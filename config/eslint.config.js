@@ -79,7 +79,17 @@ export default tseslint.config(
     rules: {
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
+      'snapse/no-untyped-awaited-state': 'warn',
+      'snapse/no-async-state-return': 'warn',
+      'snapse/no-state-read-after-await': 'warn',
+      'snapse/no-state-value-argument': 'warn',
+      'snapse/no-state-strict-equality': 'warn',
     },
+  },
+  {
+    // Tests check results after awaiting; they are not computations
+    files: ['**/*.test.ts'],
+    rules: { 'snapse/no-state-read-after-await': 'off' },
   },
   globalIgnores(['dist/']),
 )

@@ -44,6 +44,19 @@ describe('no-state-truthiness', () => {
     ].join('\n'))).toEqual([])
   })
 
+  it('allows an awaited primitive State, which is its plain value', async () => {
+    expect(await reported([
+      'x = async () => {',
+      '  if (await s.flag) x = 1',
+      '  x = !(await s.count) || (await s.name) ? 1 : 2',
+      '}',
+    ].join('\n'))).toEqual([])
+  })
+
+  it('reports an awaited object State, which stays a State', async () => {
+    expect(await reported('x = async () => { if (await s.obj) x = 1 }')).toEqual(['await s.obj'])
+  })
+
   it('allows a presence check on an optional State', async () => {
     expect(await reported('if (s.maybe) x = 1')).toEqual([])
   })
