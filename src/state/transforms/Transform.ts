@@ -215,7 +215,10 @@ export class Transform {
       touchedStatesCaptureActive = touchedStatesStack.pop()
       releaseCapture(capture)
     }
-    if (!sources.size && !this.tgt && !isPoisoned(value)) {
+    // A promise result makes the target pending (undefined) until it settles
+    const isPromise = value instanceof Promise
+    if (isPromise) value = this.awaitResult(value as Promise<unknown>)
+    if (!sources.size && !this.tgt && !isPoisoned(value) && !isPromise) {
       releaseSet(sources)
       return value
     }
@@ -236,6 +239,16 @@ export class Transform {
     const result = this.updateTarget(value, sources)
     releaseSet(sources)
     return result
+  }
+
+  // Settles the target with _promise_'s outcome, unless a newer run has superseded this one
+  private awaitResult(promise: Promise<unknown>): undefined {
+    const runId = this.runId
+    const settle = (v: unknown) => {
+      if (this.runId === runId && this.tgt) updateValue(this.tgt, v)
+    }
+    promise.then(settle, (cause: unknown) => settle(createPoisonedValue(cause)))
+    return undefined
   }
 
   private hasOnlyPassthroughSource(sources: Set<LightState>): boolean {

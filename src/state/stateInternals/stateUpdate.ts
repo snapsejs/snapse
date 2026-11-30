@@ -6,7 +6,7 @@ import { DERIVED_MEMBER } from '@/state/transforms/Transform.js'
 import { classifyStateType, isPOJO } from '@/common/util.js'
 import { notify } from './notify.js'
 import { createStateLightState, destate, getLightState, isState } from '@/state/state.js'
-import { isPoisoned } from './poison.js'
+import { createPoisonedValue, isPoisoned } from './poison.js'
 
 let latestVersion = 0
 export const createVersion = () => ++latestVersion
@@ -70,6 +70,7 @@ export const updateValue = <T>(ls: LightState<T>, v: T, version?: Version, byOwn
   version = version ?? ++latestVersion
   ls.tf?.dequeue()
   const newValue = destate(v)
+  if (newValue instanceof Promise) return updateToPromise(ls, newValue, version, byOwner)
   const oldValue = ls.v
   ls.ver = version
   ls.drt = version
@@ -85,6 +86,20 @@ export const updateValue = <T>(ls: LightState<T>, v: T, version?: Version, byOwn
   const newType = classifyStateType(newValue)
   setStateType(ls, newType)
   notify(ls)
+  return true
+}
+
+// Makes _ls_ pending (undefined) until _promise_ settles. Any later write to _ls_ bumps its version and
+//   so supersedes the promise.
+const updateToPromise = <T>(
+  ls: LightState<T>, promise: Promise<unknown>, version: Version, byOwner: boolean,
+) => {
+  updateValue(ls, undefined as T, version, byOwner)
+  const pendingVersion = ls.ver
+  const settle = (v: unknown) => {
+    if (ls.ver === pendingVersion) updateValue(ls, v as T)
+  }
+  promise.then(settle, (cause: unknown) => settle(createPoisonedValue(cause)))
   return true
 }
 

@@ -44,7 +44,9 @@ Snapse can also be loaded directly in a web page, as a single JavaScript module 
 
 <!-- snippet: browser -->
 
-### Lint rule
+### Lint rules
+
+Snapse offers several custom lint rules that help avoid unintended consequences when working with reactive State values.
 
 A State is an object, so `if (s.done)` or `s.done && …` is always true, whatever the value. TypeScript cannot see this, but the `snapse/lint` ESLint rule can. It needs [typescript-eslint](https://typescript-eslint.io) with type information:
 
@@ -63,6 +65,11 @@ export default tseslint.config(
     rules: {
       'snapse/no-state-truthiness': 'error',
       'snapse/no-boolean-state-argument': 'warn',
+      'snapse/no-untyped-awaited-state': 'warn',
+      'snapse/no-async-state-return': 'warn',
+      'snapse/no-state-read-after-await': 'warn',
+      'snapse/no-state-value-argument': 'warn',
+      'snapse/no-state-strict-equality': 'warn',
     },
   },
 )
@@ -71,6 +78,21 @@ export default tseslint.config(
 To test the value of a boolean or number State, use `+s.done`.
 
 The `no-boolean-state-argument` rule warns when a boolean State is passed where a plain `boolean` is expected, since the receiving code will most likely test it: pass `!!+s.done` instead.
+
+Awaiting a number, string or boolean State gives its plain value, but TypeScript types the result as the State. The `no-untyped-awaited-state` rule warns when that value is assigned without explicit typing, as in `const v = await s.count`.
+
+An async function that returns a number, string, boolean, array or function State, as in `async () => s.count`, resolves its promise with that State, and JavaScript then waits for the State's next update. The same happens with `Promise.resolve(s.count)`, `resolve(s.count)` in `new Promise(resolve => …)` or from `Promise.withResolvers()`, or a promise's `then` or `catch` callback that returns a State. The `no-async-state-return` rule warns about all of these: use the value instead, coerced to a primitive, e.g. `+s.count`.
+
+In an async computation, such as `compute(async () => …)` or an async function stored in a State, only the States read before the first `await` are tracked. A State read after it is not a dependency, so changes to it will not update the result, and reading it before the `await` instead would rerun the awaited call on every change. The `no-state-read-after-await` rule warns about such reads. Split the computation instead: compute the awaited value in its own async compute, and use it with the State in a separate compute:
+
+```ts
+const base = compute(async () => Number(await getBase()))
+const total = compute(() => base * s.factor)
+```
+
+Calling a function State, or a State method such as `.is()`, creates a chained State that updates when its State arguments change. Passing the current value of a State instead, as in `getPrice(+s.productId)`, computes the argument once, so the result never updates. The `no-state-value-argument` rule warns about this.
+
+Since a State is an object, it is never `===` to a plain value: `s.name === 'a'` is always false, and so is `s.count === undefined`. The `no-state-strict-equality` rule warns about `===`, `!==` and `switch` comparisons between a State and a plain value. A value that may be either, such as a `MaybeState<T>` parameter, is not reported, since it compares correctly when it is a plain value. Compare reactively with `.is()`, as in `s.name.is('a')`, or compare the value, as in `String(s.name) === 'a'`. Comparing two States is allowed, as it checks whether they are the same State, and so is comparing an optional State with `undefined`.
 
 ## State basics
 
@@ -107,11 +129,24 @@ However, Snapse does not update chained States until the result is needed somewh
 
 <!-- snippet: stateBasics#function-state -->
 
-### Promise States: update if the promise resolves
+A function State's parameters may receive States, as in `getPrice(s.productId)`, so if your function supports that, type them as `State<T>`. If your function supports either a state or a plain value, use `MaybeState<T>`. Often, no extra code path is needed to support State values.
 
-Creating a State with a promise, such as an async function, will result in a State that has the value `undefined` until the promise resolves. If the promise is rejected, the State will always remain undefined.
+### Promise States: update when the promise resolves
+
+Creating a State with a promise, such as the result of an async function, gives a State whose value is `undefined` until the promise resolves, and the resolved value after that. If the promise rejects, the State becomes an error State: accessing it re-throws the rejection, as described under [State error handling](#state-error-handling).
 
 <!-- snippet: stateBasics#promise -->
+
+The same applies when a promise is assigned to an existing State with `.set()`, when a function State returns a promise, and to `compute(async () => …)`.
+
+Note that a typed State must allow `undefined` to hold a promise result:
+
+```typescript
+const s = state<{ user: User | undefined }>({ user: undefined })
+s.user.set(fetchUser())
+```
+
+In an async computation, only the States read before the first `await` preserve reactivity; see the `no-state-read-after-await` [lint rule](#lint-rule).
 
 ### Custom objects
 
@@ -281,9 +316,11 @@ Conversely, State can be initiated from stored JSON:
 
 ### Awaiting State changes
 
-Snapse States are thenables, which means it is possible to use `await` to halt code execution until the State changes value.
+Snapse States, except those containing non-Array objects, are *thenables*. This means it is possible to use `await` to halt code execution until the State is next updated: when it is set, when a chained State is recomputed (including when it becomes pending on a new promise), or when its promise resolves. The `await` gives the State's new plain value.
 
 <!-- snippet: stateBasics#await -->
+
+An async function should not return a State, as in `async () => s.count`: its promise would wait for the State's next update. Return the value instead, e.g. `+s.count`. The `no-async-state-return` [lint rule](#lint-rule) warns about this.
 
 ### State error handling
 
