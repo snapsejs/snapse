@@ -132,7 +132,6 @@
     "eslint-plugin-import": "2.32.0",
     "globals": "14.0.0",
     "google-closure-compiler": "20260610.0.0",
-    "google-closure-compiler-macos": "20260610.0.0",
     "jsdom": "29.0.0",
     "typescript": "6.0.2",
     "typescript-eslint": "8.58.1",
