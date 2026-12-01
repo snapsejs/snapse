@@ -199,6 +199,9 @@ export class Transform {
   execute(): unknown {
     // A first run may be given the id of the run that created this transform (see MapArrayTransform)
     if (this.tgt || !this.runId) this.runId = nextRunId()
+    // A chain source is read directly, not through connect(), so bring it up to date first, as
+    //   connect() does for the States the hook function reads
+    if (this.srcLs && this.tgt) refresh(this.srcLs)
     touchedStatesCaptureActive && touchedStatesStack.push(touchedStatesCaptureActive)
     const sources = acquireSet()
     if (this.srcLs) sources.add(this.srcLs)

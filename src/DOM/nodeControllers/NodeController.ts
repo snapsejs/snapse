@@ -61,6 +61,9 @@ type CatchParams = {
   stateContext?: NodeController
   namedStates?: Record<PropertyKey, State>
   lvl: number
+  // The arguments the boundary was built from. build() clears this.args, so a reset() after an error
+  //   raised by a later reactive update rebuilds from these instead.
+  args?: unknown[]
 }
 
 const resolveCallableFallback = (fallback: CatchFallback): CatchFallbackFunction | undefined => {
@@ -235,6 +238,7 @@ export abstract class NodeController {
     const catchParams = this.catchParams
     if (catchParams) {
       catchParams.lvl = level
+      catchParams.args = originalArgs
       const fallback = catchParams.fbValue
       if (fallback instanceof NodeController.ComponentController! || isState(fallback)) {
         catchParams.stateContext = stateContext
@@ -265,9 +269,9 @@ export abstract class NodeController {
   }
 
   triggerCatch(cause: unknown): RenderError {
-    const { stateContext, namedStates, lvl: level } = this.catchParams!
+    const { stateContext, namedStates, lvl: level, args } = this.catchParams!
     return this.renderFallback(
-      cause, this.args, this.par, undefined, stateContext, namedStates, undefined, level,
+      cause, args, this.par, undefined, stateContext, namedStates, undefined, level,
     )
   }
 
@@ -285,6 +289,8 @@ export abstract class NodeController {
           const newDOMContext = this.getMountElement() ? undefined : this.par!.findNode(this)
           const prevCount = this.nc
           this.build(parentController, newDOMContext, stateContext, namedStates, hydrationContext, level)
+          // An element boundary builds a new element, which its parent inserted on the first build only
+          if (this.el && newDOMContext) newDOMContext.p!.insertBefore(this.el, newDOMContext.n as Node)
           const newCount = this.nc
           this.nc = prevCount
           this.updateNodeCount(newCount)

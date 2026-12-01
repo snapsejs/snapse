@@ -308,4 +308,73 @@ describe('.catch() directly on an element or root (reactive-time)', () => {
     expect(document.body.textContent).toBe('Error')
     expect(outerCalls).toBe(0)
   })
+
+  it('reset() rebuilds an element .catch() boundary after an error from a reactive update', () => {
+    const productCount = state(1)
+    const averagePrice = compute(() => {
+      if (+productCount === 0) throw new Error('division by zero')
+      return 10 / +productCount
+    })
+    let captured: RenderError | undefined
+    SnapseRoot(div(div('price: ', averagePrice).catch(e => {
+      captured = e
+      return div('fallback')
+    }), 'tail'))
+    flush()
+    expect(document.body.textContent).toBe('price: 10tail')
+
+    productCount.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallbacktail')
+
+    productCount.set(2)
+    captured!.reset()
+    expect(document.body.textContent).toBe('price: 5tail')
+    productCount.set(5)
+    flush()
+    expect(document.body.textContent).toBe('price: 2tail')
+  })
+
+  it('reset() right after fixing the argument of a rejected promise State retries with it', async () => {
+    const api = state({
+      getPrice: async (product: string) => {
+        const name = String(product)
+        await sleep(0)
+        if (name === 'Babelfish') throw new Error(`${name} not found`)
+        return name.length
+      },
+      getRate: async (currency: string) => {
+        const code = String(currency)
+        await sleep(0)
+        return code.length * 10
+      },
+    })
+    const s = state({ product: 'Piano', currency: 'EUR' })
+    const price = api.getPrice(s.product)
+    const rate = api.getRate(s.currency)
+    // Reading the stale rejected price refreshes it to pending (undefined) while it is coerced
+    const total = compute(() => +price && +rate ? +price * +rate : undefined)
+    let captured: RenderError | undefined
+    SnapseRoot(div('total: ', total.or('loading')).catch(e => {
+      captured = e
+      return div(String((e.cause as Error).message))
+    }))
+    flush()
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('total: 150')
+
+    s.product.set('Babelfish')
+    flush()
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('Babelfish not found')
+
+    s.product.set('Bicycle')
+    captured!.reset()
+    expect(document.body.textContent).toBe('total: loading')
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('total: 210')
+  })
 })

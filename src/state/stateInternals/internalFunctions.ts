@@ -16,7 +16,12 @@ const setFn: InternalFunction = target => (value: unknown) => {
 const commonInternalFunctions_symbol: InternalFunctionMap = new Map<PropertyKey, InternalFunction>([
   [Symbol.toPrimitive, target => {
     connectTouchedState(target)
-    return (target.v as Record<symbol, unknown>)[Symbol.toPrimitive]
+    // Connecting may refresh the State to a value of another type, such as a rejected promise State
+    //   that is pending (undefined) again after its arguments changed
+    const v = target.v
+    return (v !== null && typeof v === 'object') || typeof v === 'function'
+      ? (v as Record<symbol, unknown>)[Symbol.toPrimitive]
+      : () => v
   }],
   [Symbol.iterator, target => (target.v as Record<symbol, unknown>)[Symbol.iterator]],
 ])
