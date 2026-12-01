@@ -7,6 +7,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 if (!existsSync(resolve(root, 'dist'))) throw new Error('dist/ not found - run `npm run build` first')
 
+// GNU tar (Linux CI) and BSD tar (macOS) spell the path-rewrite option differently.
+const isGnuTar = execFileSync('tar', ['--version'], { encoding: 'utf8' }).includes('GNU tar')
+const prefixArgs = isGnuTar ? ['--transform=s|^|package/|'] : ['-s', '|^|package/|']
+
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 const outFile = resolve(root, `${pkg.name}-${pkg.version}.tar.gz`)
 
@@ -20,7 +24,7 @@ execFileSync(
     '-czf', outFile,
     '--exclude=dist/snapse.cc.input.js',
     '--exclude=*.map',
-    '-s', '|^|package/|',
+    ...prefixArgs,
     'dist', 'package.json', 'README.md', 'LICENSE',
   ],
   { cwd: root, stdio: 'inherit' },
