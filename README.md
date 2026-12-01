@@ -629,12 +629,12 @@ const counter = button({ click: () => s.clicks++ }, 'Clicked ', s.clicks, ' time
 Passing a State as the handler is a convenient alternative to `ev => s.text.set(ev.target.value)`. Combined with a matching `value`, `checked` or `selected` attribute it gives output binding with no handler code - for text inputs, checkboxes, `select`, and any control whose event target carries the value.
 
 ```typescript
-const s = state({ name: '', agreed: false, size: 'M' })
+const s = state({ name: '', agreed: false, size: 'S' })
 // Passing s.name (a State) is equivalent to `ev => s.name.set(ev.target.value)`.
 div(
   input({ value: s.name, input: s.name }),
   input({ type: 'checkbox', checked: s.agreed, change: s.agreed }),
-  select({ value: s.size, change: s.size },
+  select({ change: s.size },
     option({ value: 'S' }, 'Small'),
     option({ value: 'M' }, 'Medium')),
 )

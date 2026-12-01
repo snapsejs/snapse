@@ -209,12 +209,12 @@ const interpolationExample = () => {
 
 const outputBindingExample = () => {
   // #region output-binding
-  const s = state({ name: '', agreed: false, size: 'M' })
+  const s = state({ name: '', agreed: false, size: 'S' })
   // Passing s.name (a State) is equivalent to `ev => s.name.set(ev.target.value)`.
   div(
     input({ value: s.name, input: s.name }),
     input({ type: 'checkbox', checked: s.agreed, change: s.agreed }),
-    select({ value: s.size, change: s.size },
+    select({ change: s.size },
       option({ value: 'S' }, 'Small'),
       option({ value: 'M' }, 'Medium')),
   )
