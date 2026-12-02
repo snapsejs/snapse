@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
   const isDev = mode === 'development'
   const ccBuild = process.env.CC_BUILD === 'true'
   const ccPrebuild = process.env.CC_PREBUILD === 'true'
+  const lintCoverage = process.env.LINT_COVERAGE === 'true'
   const root = resolve(import.meta.dirname, '..')
 
   return {
@@ -83,21 +84,28 @@ export default defineConfig(({ mode }) => {
       },
     },
     test: {
-      coverage: {
-        provider: 'v8',
-        include: ['src/**/*.ts'],
-        exclude: [
-          'src/**/*.test.ts',
-          'src/**/functionalTests/**',
-          'src/**/internalTests/**',
-          'src/common/test/**',
-          'src/undo/benchmarks/**',
-          'src/snapseAll.ts',
-        ],
-        thresholds: {
-          100: true,
-        },
-      },
+      // Each coverage command measures only the code its own tests exist for
+      coverage: lintCoverage
+        ? {
+            provider: 'v8',
+            include: ['lint/**/*.ts'],
+            exclude: ['lint/**/*.test.ts', 'lint/index.ts'],
+          }
+        : {
+            provider: 'v8',
+            include: ['src/**/*.ts'],
+            exclude: [
+              'src/**/*.test.ts',
+              'src/**/functionalTests/**',
+              'src/**/internalTests/**',
+              'src/common/test/**',
+              'src/undo/benchmarks/**',
+              'src/snapseAll.ts',
+            ],
+            thresholds: {
+              100: true,
+            },
+          },
     },
     build: {
       minify: !isDev && !ccPrebuild,

@@ -6,7 +6,7 @@ import { DERIVED_MEMBER } from '@/state/transforms/Transform.js'
 import { classifyStateType, isPOJO } from '@/common/util.js'
 import { notify } from './notify.js'
 import { createStateLightState, destate, getLightState, isState } from '@/state/state.js'
-import { createPoisonedValue, isPoisoned } from './poison.js'
+import { createPoisonedValue, isPoisoned, notePoisonOrigin } from './poison.js'
 
 let latestVersion = 0
 export const createVersion = () => ++latestVersion
@@ -82,6 +82,7 @@ export const updateValue = <T>(ls: LightState<T>, v: T, version?: Version, byOwn
     upsertPojo(oldValue as Record<string, unknown>, newValue as Record<string, unknown>, version, byOwner)
   } else {
     ls.v = newValue
+    notePoisonOrigin(ls, newValue)
   }
   const newType = classifyStateType(newValue)
   setStateType(ls, newType)

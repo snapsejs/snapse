@@ -575,6 +575,10 @@ The `RenderError` passed to a `.catch()` fallback carries the original error as 
 
 <!-- snippet: components#render-error-reset -->
 
+When the error comes from a failing `State` - a `compute()` or chain whose function threw, or a promise `State` that rejected - the `reset()` happens automatically when that `State` is updated. If the State now holds a valid value, the regular content comes back. If it fails with a different error, the fallback is rendered again with that new error. Errors that do not come from a State, and thrown values that are not objects (such as `throw 'oops'`), still need a manual `reset()`.
+
+<!-- snippet: components#render-error-auto-reset -->
+
 Calling `stopPropagation()` prevents any further, outer `.catch()` from being notified of the error at all.
 
 <!-- snippet: components#render-error-stop-propagation -->

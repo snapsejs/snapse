@@ -2,7 +2,7 @@ import type { AnyState, State } from '../types/types.js'
 import { LightState } from '@/state/stateInternals/LightState.js'
 import { peekVersion, refresh, updateValue } from '../stateInternals/stateUpdate.js'
 import { CircularDependencyError, destate, getLightState, state } from '../state.js'
-import { createPoisonedValue, isPoisoned } from '../stateInternals/poison.js'
+import { createPoisonedValue, isPoisoned, notePoisonOrigin } from '../stateInternals/poison.js'
 import { getRefCount, setRefCount } from '../common/refCountAndType.js'
 import { MAX_ARRAY_SIZE } from '../common/stateProperty.js'
 import { queueFlush } from '@/state/stateInternals/notify.js'
@@ -265,6 +265,7 @@ export class Transform {
     } else {
       this.tgt = new LightState(destate(newValue))
       this.tgt.tf = this
+      notePoisonOrigin(this.tgt, this.tgt.v)
     }
 
     const store = this.tgt!.srcs

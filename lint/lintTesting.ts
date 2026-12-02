@@ -1,8 +1,12 @@
 import { resolve } from 'node:path'
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import plugin from './index.ts'
+
+// A file's first lint builds the TypeScript program for type-aware rules, which takes around 5s
+//   when the whole suite runs in parallel under coverage instrumentation
+vi.setConfig({ testTimeout: 30_000 })
 
 const root = resolve(import.meta.dirname, '..')
 

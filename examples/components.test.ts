@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { SnapseRoot, component, flush, state } from 'snapse'
+import { SnapseRoot, component, compute, flush, state } from 'snapse'
 import { button, div, domElement, input, option, select, table, tbody, td, tfoot, tr }
   from 'snapse/DOM'
 import { circle, svg } from 'snapse/SVG'
@@ -79,6 +79,22 @@ const renderErrorResetExample = () => {
       widgetBroken = false
     },
   }
+}
+
+const renderErrorAutoResetExample = () => {
+  // #region render-error-auto-reset
+  const itemCount = state(4)
+  const perItem = compute(() => {
+    if (+itemCount === 0) throw new Error('no items')
+    return 100 / +itemCount
+  })
+
+  // No reset() needed: the fallback is replaced as soon as perItem stops failing
+  const page = div(
+    div('Per item: ', perItem).catch(e => div('Failed: ', (e.cause as Error).message)),
+  )
+  // #endregion
+  return { page, itemCount }
 }
 
 const renderErrorStopPropagationExample = () => {
@@ -336,6 +352,18 @@ describe('README examples: components', () => {
     root.querySelector('button')!.click()
     flush()
     expect(root.textContent).toBe('widget ok')
+  })
+
+  it('restores the original render once the failing State recovers', () => {
+    const { page, itemCount } = renderErrorAutoResetExample()
+    const root = mount(page)
+    expect(root.textContent).toBe('Per item: 25')
+    itemCount.set(0)
+    flush()
+    expect(root.textContent).toBe('Failed: no items')
+    itemCount.set(5)
+    flush()
+    expect(root.textContent).toBe('Per item: 20')
   })
 
   it('stops an error from reaching an outer .catch() via stopPropagation()', () => {
