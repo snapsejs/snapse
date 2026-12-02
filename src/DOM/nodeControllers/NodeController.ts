@@ -17,6 +17,7 @@ import { isPromotedElement } from '@/state/common/refCountAndType.js'
 import { isNode } from '../util/util.js'
 import { isDOMNode, isElementNode } from '../util/domNode.js'
 import { RenderError } from '../util/RenderError.js'
+import { getPoisonCause, getPoisonOrigin } from '@/state/stateInternals/poison.js'
 import {
   type ChildShape, HYDRATE_MARKER_TEXT, SHAPE_DYNAMIC, SHAPE_ELEMENT, SHAPE_EMPTY, SHAPE_STATIC,
   computeUnsafeJunctions,
@@ -325,6 +326,15 @@ export abstract class NodeController {
     // and it stays empty, but fallbackRendered is left false so a further ancestor .catch() still
     // gets a full turn to actually replace the UI, not just be notified.
     renderError.fallbackRendered = !!this.c?.length
+    // An error from a poisoned State is retried on its own once that State changes - to a valid
+    //   value, or to a different error, which then replaces this fallback's stale one
+    const origin = cause === renderError ? undefined : getPoisonOrigin(cause)
+    if (origin) {
+      this.addSub(new transforms.CallbackTransform(origin, () => {
+        refresh(origin)
+        if (getPoisonCause(origin.v as object) !== cause) renderError.reset()
+      }, undefined, level))
+    }
     return renderError
   }
 

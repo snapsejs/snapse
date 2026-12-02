@@ -837,6 +837,21 @@ const Fallback = component(({ renderError }) => div(
 const page = div(FlakyWidget().catch(Fallback()))
 ```
 
+When the error comes from a failing `State` - a `compute()` or chain whose function threw, or a promise `State` that rejected - the `reset()` happens automatically when that `State` is updated. If the State now holds a valid value, the regular content comes back. If it fails with a different error, the fallback is rendered again with that new error. Errors that do not come from a State, and thrown values that are not objects (such as `throw 'oops'`), still need a manual `reset()`.
+
+```typescript
+const itemCount = state(4)
+const perItem = compute(() => {
+  if (+itemCount === 0) throw new Error('no items')
+  return 100 / +itemCount
+})
+
+// No reset() needed: the fallback is replaced as soon as perItem stops failing
+const page = div(
+  div('Per item: ', perItem).catch(e => div('Failed: ', (e.cause as Error).message)),
+)
+```
+
 Calling `stopPropagation()` prevents any further, outer `.catch()` from being notified of the error at all.
 
 ```typescript

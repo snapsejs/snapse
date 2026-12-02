@@ -378,3 +378,214 @@ describe('.catch() directly on an element or root (reactive-time)', () => {
     expect(document.body.textContent).toBe('total: 210')
   })
 })
+
+describe('automatic reset when the poisoned State recovers', () => {
+  beforeEach(() => setupDOM())
+
+  const divider = (initial = 1) => {
+    const count = state(initial)
+    const average = compute(() => {
+      if (+count === 0) throw new Error('division by zero')
+      if (+count < 0) throw new Error('negative count')
+      return 10 / +count
+    })
+    return { count, average }
+  }
+
+  it('replaces the fallback with the original content once the failing compute recovers', () => {
+    const { count, average } = divider()
+    let builds = 0
+    const App = component(() => {
+      builds++
+      return div('price: ', average)
+    })
+    SnapseRoot(App().catch(e => div('fallback: ', (e.cause as Error).message)))
+    flush()
+    count.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallback: division by zero')
+
+    count.set(2)
+    flush()
+    expect(document.body.textContent).toBe('price: 5')
+    count.set(5)
+    flush()
+    expect(document.body.textContent).toBe('price: 2')
+    expect(builds).toBe(2)
+  })
+
+  it('re-renders the fallback when the State fails again with a different error', () => {
+    const { count, average } = divider()
+    SnapseRoot(div('price: ', average).catch(e => div('fallback: ', (e.cause as Error).message)))
+    flush()
+    count.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallback: division by zero')
+    count.set(-1)
+    flush()
+    expect(document.body.textContent).toBe('fallback: negative count')
+    count.set(1)
+    flush()
+    expect(document.body.textContent).toBe('price: 10')
+  })
+
+  it('does not retry while the State keeps failing with the very same error object', () => {
+    const notPositive = new Error('count must be positive')
+    const count = state(1)
+    const average = compute(() => {
+      if (+count <= 0) throw notPositive
+      return 10 / +count
+    })
+    let fallbacks = 0
+    SnapseRoot(div('price: ', average).catch(() => {
+      fallbacks++
+      return 'fallback'
+    }))
+    flush()
+    count.set(0)
+    flush()
+    expect(fallbacks).toBe(1)
+    count.set(-1)
+    flush()
+    expect(document.body.textContent).toBe('fallback')
+    expect(fallbacks).toBe(1)
+    count.set(2)
+    flush()
+    expect(document.body.textContent).toBe('price: 5')
+  })
+
+  it('recovers through a chain of derived States', () => {
+    const { count, average } = divider()
+    const label = compute(() => `avg ${+average}`)
+    const upper = compute(() => String(label).toUpperCase())
+    SnapseRoot(div(upper).catch('fallback'), 'tail')
+    flush()
+    count.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallbacktail')
+    count.set(5)
+    flush()
+    expect(document.body.textContent).toBe('AVG 2tail')
+  })
+
+  it('recovers an element .catch() whose attribute binding was poisoned', () => {
+    const { count, average } = divider()
+    const cls = compute(() => `w${+average}`)
+    SnapseRoot(div(div({ class: cls }, 'content').catch('fallback'), 'tail'))
+    flush()
+    count.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallbacktail')
+    count.set(2)
+    flush()
+    expect(document.body.textContent).toBe('contenttail')
+    expect(document.querySelector('.w5')).not.toBeNull()
+  })
+
+  it('recovers when a component body coerced the poisoned State itself', () => {
+    const { count, average } = divider(0)
+    const App = component(() => div(`value ${+average}`))
+    SnapseRoot(App().catch('fallback'))
+    flush()
+    expect(document.body.textContent).toBe('fallback')
+    count.set(2)
+    flush()
+    expect(document.body.textContent).toBe('value 5')
+  })
+
+  it('recovers from a rejected promise State once its argument is fixed', async () => {
+    const api = state({
+      getPrice: async (product: string) => {
+        const name = String(product)
+        await sleep(0)
+        if (name === 'Babelfish') throw new Error(`${name} not found`)
+        return name.length
+      },
+    })
+    const s = state({ product: 'Piano' })
+    const price = api.getPrice(s.product)
+    SnapseRoot(div('price: ', price.or('loading')).catch(e => div(String((e.cause as Error).message))))
+    flush()
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('price: 5')
+
+    s.product.set('Babelfish')
+    flush()
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('Babelfish not found')
+
+    s.product.set('Bicycle')
+    flush()
+    expect(document.body.textContent).toBe('price: loading')
+    await sleep(5)
+    flush()
+    expect(document.body.textContent).toBe('price: 7')
+  })
+
+  it('stops watching once the boundary showing the fallback is removed', () => {
+    const { count, average } = divider()
+    const show = state(true)
+    let builds = 0
+    const Inner = component(() => {
+      builds++
+      return div('price: ', average)
+    })
+    SnapseRoot(show.opt(Inner().catch('fallback'), 'hidden'))
+    flush()
+    count.set(0)
+    flush()
+    expect(document.body.textContent).toBe('fallback')
+    show.set(false)
+    flush()
+    const buildsWhenHidden = builds
+    count.set(2)
+    expect(() => flush()).not.toThrow()
+    expect(document.body.textContent).toBe('hidden')
+    expect(builds).toBe(buildsWhenHidden)
+  })
+
+  it('leaves the fallback for errors that did not come from a State object', () => {
+    const bad = state(true)
+    const primitive = compute(() => {
+      if (+bad) throw 'plain string'
+      return 'ok'
+    })
+    let captured: RenderError | undefined
+    SnapseRoot(div(primitive).catch(e => {
+      captured = e
+      return 'fallback'
+    }))
+    flush()
+    expect(document.body.textContent).toBe('fallback')
+    bad.set(false)
+    flush()
+    expect(document.body.textContent).toBe('fallback')
+    captured!.reset()
+    expect(document.body.textContent).toBe('ok')
+  })
+
+  it('tolerates a manual reset() before the automatic one', () => {
+    const { count, average } = divider()
+    let builds = 0
+    let captured: RenderError | undefined
+    const App = component(() => {
+      builds++
+      return div('price: ', average)
+    })
+    SnapseRoot(App().catch(e => {
+      captured = e
+      return 'fallback'
+    }))
+    flush()
+    count.set(0)
+    flush()
+    count.set(2)
+    captured!.reset()
+    expect(document.body.textContent).toBe('price: 5')
+    expect(() => flush()).not.toThrow()
+    expect(document.body.textContent).toBe('price: 5')
+    expect(builds).toBe(2)
+  })
+})
