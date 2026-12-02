@@ -90,6 +90,9 @@ export default defineConfig(({ mode }) => {
             provider: 'v8',
             include: ['lint/**/*.ts'],
             exclude: ['lint/**/*.test.ts', 'lint/index.ts'],
+            thresholds: {
+              100: true,
+            },
           }
         : {
             provider: 'v8',

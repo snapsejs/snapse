@@ -32,6 +32,17 @@ describe('no-state-truthiness', () => {
     expect(await reported('x = [1].some(() => { return s.flag })')).toEqual(['s.flag'])
   })
 
+  it('checks only the predicate\'s own returns, written inline', async () => {
+    expect(await reported([
+      'x = [1].filter(() => {',
+      '  const g = () => s.flag',
+      '  return !!+g()',
+      '})',
+      'const pred = () => s.flag',
+      'x = [1].filter(pred)',
+    ].join('\n'))).toEqual([])
+  })
+
   it('allows a tested State value and a State used as a value', async () => {
     expect(await reported([
       'if (+s.flag) x = 1',

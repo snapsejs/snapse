@@ -43,6 +43,7 @@ describe('no-state-strict-equality', () => {
   it('allows a presence check on a State that may be undefined', async () => {
     expect(await reported([
       'x = s.maybe === undefined',
+      'x = s.maybe === (null as null | undefined)',
       'x = (o?: MaybeState<number>) => o === undefined',
     ].join('\n'))).toEqual([])
   })

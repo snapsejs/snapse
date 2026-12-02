@@ -19,6 +19,10 @@ describe('no-boolean-state-argument', () => {
     expect(await reported('document.body.toggleAttribute(\'hidden\', s.flag)')).toEqual(['s.flag'])
   })
 
+  it('does not look inside a spread argument', async () => {
+    expect(await reported(functions + 'rest(...[s.flag])')).toEqual([])
+  })
+
   it('reports a boolean State derived with a state method', async () => {
     expect(await reported(functions + 'f(s.flag.not())')).toEqual(['s.flag.not()'])
     expect(await reported(functions + 'f(s.name.is(\'a\'))')).toEqual(['s.name.is(\'a\')'])

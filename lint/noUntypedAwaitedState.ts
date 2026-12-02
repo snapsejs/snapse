@@ -14,7 +14,6 @@ const keepsValue = (node: TSESTree.Node): boolean => {
     case 'VariableDeclarator': return parent.init === node
     case 'AssignmentExpression': return parent.right === node
     case 'AssignmentPattern': return parent.right === node
-    case 'PropertyDefinition': return parent.value === node
     case 'Property': return parent.value === node
     case 'ArrowFunctionExpression': return parent.body === node
     case 'CallExpression':

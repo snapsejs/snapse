@@ -71,8 +71,8 @@ export const noAsyncStateReturn = ESLintUtils.RuleCreator.withoutDocs({
     }
 
     // Checks the first argument of each call to _variable_, a promise's resolve function
-    const checkResolveCalls = (variable: TSESLint.Scope.Variable | undefined) => {
-      for (const { identifier } of variable?.references ?? []) {
+    const checkResolveCalls = (variable: TSESLint.Scope.Variable) => {
+      for (const { identifier } of variable.references) {
         const call = identifier.parent
         const argument = call?.type === 'CallExpression' && call.callee === identifier && call.arguments[0]
         if (argument && argument.type !== 'SpreadElement') check(argument, 'stateResolved')
@@ -118,7 +118,7 @@ export const noAsyncStateReturn = ESLintUtils.RuleCreator.withoutDocs({
         const resolve = executor.params[0]
         if (resolve?.type !== 'Identifier') return
         const variables = context.sourceCode.getDeclaredVariables(executor)
-        checkResolveCalls(variables.find(v => v.name === resolve.name))
+        checkResolveCalls(variables.find(v => v.name === resolve.name)!)
       },
       // `const { resolve } = Promise.withResolvers()`
       VariableDeclarator(node) {
@@ -127,7 +127,7 @@ export const noAsyncStateReturn = ESLintUtils.RuleCreator.withoutDocs({
           if (property.type !== 'Property' || property.computed || property.key.type !== 'Identifier'
             || property.key.name !== 'resolve' || property.value.type !== 'Identifier') continue
           const name = property.value.name
-          checkResolveCalls(context.sourceCode.getDeclaredVariables(node).find(v => v.name === name))
+          checkResolveCalls(context.sourceCode.getDeclaredVariables(node).find(v => v.name === name)!)
         }
       },
     }

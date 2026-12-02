@@ -75,6 +75,20 @@ describe('no-async-state-return', () => {
     ].join('\n'))).toEqual([])
   })
 
+  it('allows a bare return in an async function', async () => {
+    expect(await reported('x = async () => { return }')).toEqual([])
+  })
+
+  it('recognizes promise methods and resolve functions only by plain name', async () => {
+    const p = 'const p = Promise.resolve(1)\n'
+    expect(await reported([
+      p + 'x = p[\'then\'](() => s.count)',
+      'const r = { resolve: (v: unknown) => v }',
+      'x = r[\'resolve\'](s.count)',
+      'x = new Promise((...[resolve]: [(v: unknown) => void]) => resolve(s.count))',
+    ].join('\n'))).toEqual([])
+  })
+
   it('reports a State passed to a promise executor\'s resolve', async () => {
     expect(await reported('x = new Promise(resolve => resolve(s.count))')).toEqual(['s.count'])
     expect(await reported('x = new Promise(r => { setTimeout(() => r(s.name), 1) })')).toEqual(['s.name'])
@@ -87,6 +101,7 @@ describe('no-async-state-return', () => {
       'x = new Promise(resolve => resolve(+s.count))',
       'x = new Promise(resolve => resolve(s.obj))',
       'x = new Promise((_, reject) => reject(s.count))',
+      'x = new Promise(() => { x = s.count })',
     ].join('\n'))).toEqual([])
   })
 

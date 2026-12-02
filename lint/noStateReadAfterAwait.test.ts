@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { reported as reportedBy } from './lintTesting.ts'
 
-const helpers = `import { compute, component, peek } from 'snapse'
+const helpers = `import { compute, component, peek, type State } from 'snapse'
 const load = async (v?: unknown) => { void v; return 1 }
 const keep = (v: unknown) => v
 const plain = (n: number) => n
+const plainUnion = (v: number | boolean) => v
+const stateUnion = (v: number | State<number>) => v
 `
 const reported = (code: string) => reportedBy('no-state-read-after-await', helpers + code)
 
@@ -158,6 +160,16 @@ describe('no-state-read-after-await', () => {
       '  s.obj = { a: 2 } as typeof s.obj',
       '}',
     ].join('\n'))).toEqual([])
+  })
+
+  it('judges a union parameter by whether it accepts a State', async () => {
+    expect(await reported([
+      'x = async () => {',
+      '  await load()',
+      '  x = plainUnion(s.count)',
+      '  x = stateUnion(s.count)',
+      '}',
+    ].join('\n'))).toEqual(['s.count'])
   })
 
   it('allows a State used by reference after an await', async () => {
