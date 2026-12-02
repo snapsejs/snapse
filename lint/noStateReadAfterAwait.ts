@@ -1,4 +1,4 @@
-import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
+import { ASTUtils, ESLintUtils, type TSESLint, type TSESTree } from '@typescript-eslint/utils'
 import { childNodes } from './astUtils.ts'
 import { isStateType } from './stateTypes.ts'
 import { valueUse } from './valueUse.ts'
@@ -8,6 +8,10 @@ import { valueUse } from './valueUse.ts'
 // read before the `await` would make every change rerun the awaited call too. The fix is to split the
 // computation: one async compute for the awaited value, and a separate compute that combines it with
 // the State. Every async function is checked, since a reactive one cannot always be told apart.
+//
+// A State whose value is read before the first `await` is a dependency already, so reading it again
+// after the `await` is fine. That earlier read only counts if it surely runs: not in a branch, a
+// short-circuited operand, a loop body, a `try` or a nested function.
 //
 // Components are exempt: a component body is never tracked and never reruns, so a value it reads is a
 // snapshot with or without an `await`. Its reactivity comes from the States it returns, which keep
@@ -33,7 +37,42 @@ const repeats = (loop: TSESTree.Node, child: TSESTree.Node) =>
   !(loop.type === 'ForStatement' && loop.init === child)
   && !((loop.type === 'ForOfStatement' || loop.type === 'ForInStatement') && loop.right === child)
 
-type AwaitInfo = { firstEnd: number | undefined, loops: Set<TSESTree.Node> }
+// Whether _child_ of _parent_ may be skipped when _parent_ itself runs, or run only later
+const isConditional = (parent: TSESTree.Node, child: TSESTree.Node): boolean => {
+  switch (parent.type) {
+    case 'IfStatement':
+    case 'ConditionalExpression':
+    case 'WhileStatement':
+      return child !== parent.test
+    case 'ForStatement':
+      return child !== parent.init && child !== parent.test
+    case 'ForOfStatement':
+    case 'ForInStatement':
+      return child !== parent.right
+    case 'SwitchStatement':
+      return child !== parent.discriminant
+    case 'LogicalExpression':
+    case 'AssignmentPattern':
+      return child === parent.right
+    case 'AssignmentExpression':
+      return child === parent.right && /^(\|\||&&|\?\?)=$/.test(parent.operator)
+    case 'DoWhileStatement':
+    case 'TryStatement':
+    case 'LabeledStatement':
+    case 'ChainExpression':
+    case 'ClassBody':
+      return true
+    default:
+      return isFunction(parent)
+  }
+}
+
+type AwaitInfo = {
+  firstEnd: number | undefined
+  loops: Set<TSESTree.Node>
+  // The States whose value is surely read before the first await, by stateKey
+  tracked?: Set<string>
+}
 
 export const noStateReadAfterAwait = ESLintUtils.RuleCreator.withoutDocs({
   meta: {
@@ -77,24 +116,74 @@ export const noStateReadAfterAwait = ESLintUtils.RuleCreator.withoutDocs({
       return info
     }
 
-    const isAfterAwait = (node: TSESTree.Node) => {
+    // The async function in which _node_ may run after an await, if any
+    const isAfterAwait = (node: TSESTree.Node): FunctionNode | undefined => {
       let fn: TSESTree.Node | undefined = node.parent
       while (fn && !(isFunction(fn) && fn.async)) fn = fn.parent
-      if (!fn || isComponentBody(fn)) return false
-      const { firstEnd, loops } = analyze(fn as FunctionNode)
-      if (firstEnd === undefined) return false
-      if (node.range[0] >= firstEnd) return true
+      if (!fn || isComponentBody(fn)) return undefined
+      const asyncFn = fn as FunctionNode
+      const { firstEnd, loops } = analyze(asyncFn)
+      if (firstEnd === undefined) return undefined
+      if (node.range[0] >= firstEnd) return asyncFn
       for (let child: TSESTree.Node = node, n = node.parent; n && n !== fn; child = n, n = n.parent) {
-        if (loops.has(n) && repeats(n, child)) return true
+        if (loops.has(n) && repeats(n, child)) return asyncFn
       }
-      return false
+      return undefined
     }
 
     const { usesValue } = valueUse(services)
 
+    // Identifies the State that _node_ names: its root variable, if never reassigned, and the names
+    //   of the members it reaches through. Undefined for anything else, such as a computed member.
+    const variableIds = new Map<TSESLint.Scope.Variable, number>()
+    const stateKey = (node: TSESTree.Node): string | undefined => {
+      if (node.type === 'MemberExpression') {
+        if (node.computed) return undefined
+        const objectKey = stateKey(node.object)
+        return objectKey && `${objectKey}.${node.property.name}`
+      }
+      if (node.type !== 'Identifier') return undefined
+      const variable = ASTUtils.findVariable(context.sourceCode.getScope(node), node)
+      if (!variable || variable.references.some(r => r.isWrite() && !r.init)) return undefined
+      let id = variableIds.get(variable)
+      if (id === undefined) variableIds.set(variable, id = variableIds.size)
+      return String(id)
+    }
+
+    // Whether _node_ runs, whenever _fn_ does, before _fn_'s first await
+    const surelyRunsFirst = (node: TSESTree.Node, fn: FunctionNode) => {
+      for (let child = node, n: TSESTree.Node = node.parent!; n !== fn; child = n, n = n.parent!) {
+        if (isConditional(n, child)) return false
+      }
+      return true
+    }
+
+    // Whether the State _node_ names had its value read before _fn_'s first await
+    const isTracked = (node: TSESTree.Node, fn: FunctionNode, info: AwaitInfo) => {
+      const key = stateKey(node)
+      if (key === undefined) return false
+      if (!info.tracked) {
+        const tracked = info.tracked = new Set()
+        const visit = (n: TSESTree.Node) => {
+          if (n.range[0] >= info.firstEnd!) return
+          if ((n.type === 'Identifier' || n.type === 'MemberExpression') && n.range[1] <= info.firstEnd!
+            && surelyRunsFirst(n, fn)) {
+            const k = stateKey(n)
+            // Only a key a later read shares can be a State, so its type need not be checked
+            if (k !== undefined && usesValue(n)) tracked.add(k)
+          }
+          for (const child of childNodes(n)) if (!isFunction(child)) visit(child)
+        }
+        visit(fn.body)
+      }
+      return info.tracked.has(key)
+    }
+
     // The position checks come first: unlike the type, they need no type checking
     const check = (node: TSESTree.Node) => {
-      if (!isAfterAwait(node) || !usesValue(node) || !isStateType(typeOf(node))) return
+      const fn = isAfterAwait(node)
+      if (!fn || !usesValue(node) || !isStateType(typeOf(node))) return
+      if (isTracked(node, fn, analyze(fn))) return
       context.report({ node, messageId: 'readAfterAwait' })
     }
 

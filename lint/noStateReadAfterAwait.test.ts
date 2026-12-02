@@ -48,8 +48,9 @@ describe('no-state-read-after-await', () => {
   })
 
   it('reports a read that a loop repeats after an await', async () => {
-    expect(await reported('x = async () => { while (+s.count) await load() }')).toEqual(['s.count'])
     expect(await reported('x = async () => { for (;;) { x = +s.count; await load() } }')).toEqual(['s.count'])
+    expect(await reported('x = async () => { while (+s.flag) { x = +s.count; await load() } }'))
+      .toEqual(['s.count'])
     expect(await reported('x = async () => { for await (const v of [load()]) x = v + s.count }'))
       .toEqual(['s.count'])
   })
@@ -61,6 +62,87 @@ describe('no-state-read-after-await', () => {
       '  return factor * await load(+s.count)',
       '})',
     ].join('\n'))).toEqual([])
+  })
+
+  it('allows reads after an await of a State whose value was already read before it', async () => {
+    expect(await reported([
+      'x = compute(async () => {',
+      '  const before = +s.count + s.obj.a',
+      '  const v = await load()',
+      '  return v * s.count + s.obj.a + before',
+      '})',
+      'x = async () => {',
+      '  const count = s.count',
+      '  if (+count) await load(+count)',
+      '  return +count',
+      '}',
+    ].join('\n'))).toEqual([])
+  })
+
+  it('allows a loop to repeat a read that its first iteration makes before any await', async () => {
+    expect(await reported([
+      'x = async () => { while (+s.count) await load() }',
+      'x = async () => { for (let i = +s.count; i < s.count; i++) await load() }',
+    ].join('\n'))).toEqual([])
+  })
+
+  it('reports a read after an await of a different State than the one read before it', async () => {
+    expect(await reported('x = async () => { x = +s.count; await load(); return s.name + s.obj.a }'))
+      .toEqual(['s.name', 's.obj.a'])
+    expect(await reported('x = async () => { x = s.obj.a + 1; await load(); return `${s.obj}` }'))
+      .toEqual(['s.obj'])
+  })
+
+  it('reports a read after an await whose earlier read might not have run', async () => {
+    expect(await reported([
+      'x = async () => {',
+      '  if (s.flag) x = +s.count',
+      '  x = s.flag ? s.name.length : 0',
+      '  x = s.flag && +s.obj.a',
+      '  try { x = s.people.length } catch { x = 0 }',
+      '  await load()',
+      '  return [+s.count, s.name.length, +s.obj.a, s.people.length]',
+      '}',
+    ].join('\n'))).toEqual(['s.count', 's.name', 's.obj.a', 's.people'])
+    expect(await reported('x = async () => { x = [1].map(() => +s.count); await load(); return +s.count }'))
+      .toEqual(['s.count'])
+    expect(await reported([
+      'x = async () => {',
+      '  switch (+s.count) { case 1: x = s.name.length }',
+      '  x ||= +s.obj.a',
+      '  do { if (x) continue; x = s.people.length } while (!x)',
+      '  await load()',
+      '  return +s.count + s.name.length + s.obj.a + s.people.length',
+      '}',
+    ].join('\n'))).toEqual(['s.name', 's.obj.a', 's.people'])
+  })
+
+  it('reports a read after an await whose earlier read was itself after an await', async () => {
+    expect(await reported([
+      'x = async () => {',
+      '  if (s.flag) await load()',
+      '  x = +s.count',
+      '  await load()',
+      '  return +s.count',
+      '}',
+    ].join('\n'))).toEqual(['s.count', 's.count'])
+  })
+
+  it('reports a read after an await of a computed member, which cannot be matched', async () => {
+    expect(await reported('x = async () => { x = +s[\'count\']; await load(); return +s[\'count\'] }'))
+      .toEqual(['s[\'count\']'])
+  })
+
+  it('reports a read after an await whose earlier read only passed the State on', async () => {
+    expect(await reported('x = async () => { keep(s.count); await load(); return +s.count }'))
+      .toEqual(['s.count'])
+  })
+
+  it('reports a read after an await through a variable that may since have changed', async () => {
+    expect(await reported([
+      'let t = s',
+      'x = async () => { x = +t.count; await load(); t = s; return +t.count }',
+    ].join('\n'))).toEqual(['t.count'])
   })
 
   it('allows a loop\'s iterated expression, which is evaluated once', async () => {
